@@ -15,7 +15,12 @@
 
 import { CANARY_TARGETS } from './health-check.js';
 import { extractKihonSegments, type MenuEntry, parseTsutatsuMenu } from './menu-parser.js';
-import { type FetchNtaPageOptions, fetchNtaPage } from './nta-scraper.js';
+import {
+  type CdnBlockEvidence,
+  type FetchNtaPageOptions,
+  fetchNtaPage,
+  getCdnBlockEvidence,
+} from './nta-scraper.js';
 
 const TSUTATSU_MENU_URL = 'https://www.nta.go.jp/law/tsutatsu/menu.htm';
 
@@ -42,6 +47,13 @@ export interface BaselineDriftResult {
   ranAt: string;
   durationMs: number;
   menuUrl: string;
+  /**
+   * menu.htm を取得できたかどうか（v0.28.0、SPEC-NTA-CLI-HEALTH-CHECK-010）。
+   * `blocked` は国税庁サイトの配信網に拒否された取得で、判定していない（entries は空、件数は 0）
+   */
+  menuStatus: 'ok' | 'blocked';
+  /** `menuStatus` が `blocked` のときだけ付ける、拒否の根拠の応答のヘッダー（SPEC-NTA-CLI-HEALTH-CHECK-008） */
+  blocked?: CdnBlockEvidence;
   /** menu.htm から取れた entry 総数 (debug 用) */
   menuEntryCount: number;
   entries: BaselineDriftEntry[];
@@ -60,6 +72,9 @@ export interface BaselineDriftOptions extends FetchNtaPageOptions {
 
 /**
  * menu.htm を fetch (またはオプションの直接 HTML を使用) し、CANARY_TARGETS と突合する。
+ *
+ * menu.htm の取得が配信網に拒否されたときは、判定せずに `menuStatus: 'blocked'` の結果を返す
+ * （v0.28.0、SPEC-NTA-CLI-HEALTH-CHECK-010）。ほかの取得の失敗は今までどおり `NtaFetchError` を投げる。
  */
 export async function detectBaselineDrift(
   options: BaselineDriftOptions = {}
@@ -72,8 +87,23 @@ export async function detectBaselineDrift(
   if (options.menuHtml !== undefined) {
     html = options.menuHtml;
   } else {
-    const fetched = await fetchNtaPage(menuUrl, options);
-    html = fetched.html;
+    try {
+      const fetched = await fetchNtaPage(menuUrl, options);
+      html = fetched.html;
+    } catch (err) {
+      const evidence = getCdnBlockEvidence(err);
+      if (!evidence) throw err;
+      return {
+        ranAt,
+        durationMs: Date.now() - startMs,
+        menuUrl,
+        menuStatus: 'blocked',
+        blocked: evidence,
+        menuEntryCount: 0,
+        entries: [],
+        driftCount: 0,
+      };
+    }
   }
 
   const menuEntries = parseTsutatsuMenu(html, menuUrl);
@@ -96,6 +126,7 @@ export async function detectBaselineDrift(
     ranAt,
     durationMs: Date.now() - startMs,
     menuUrl,
+    menuStatus: 'ok',
     menuEntryCount: menuEntries.length,
     entries,
     driftCount,

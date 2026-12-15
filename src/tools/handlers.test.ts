@@ -6,6 +6,7 @@ import { encode as iconvEncode } from 'iconv-lite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { withTaxAnswerIndex } from '../../tests/support/tax-answer-index.js';
 import { initSchema } from '../db/schema.js';
+import { getCdnBlockEvidence, NtaFetchError } from '../services/nta-scraper.js';
 import {
   getQa,
   getTaxAnswer,
@@ -1107,16 +1108,68 @@ describe('getQa — 消費税 02/19 を取得', () => {
 const integration = process.env.INTEGRATION === '1';
 const itIntegration = integration ? it : it.skip;
 
+/**
+ * 国税庁サイトへの最後の応答を覚える fetch（v0.28.0、#167）。
+ * ツールの応答には配信網の情報が無いので、拒否されたかは最後の応答のヘッダーで見分ける。
+ */
+function recordingFetch() {
+  let last: { url: string; status: number; headers: Headers } | undefined;
+  const fetchImpl = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    const res = await globalThis.fetch(input, init);
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    last = { url, status: res.status, headers: res.headers };
+    return res;
+  }) as typeof fetch;
+  /** 最後の応答が配信網に拒否された 403 なら、その根拠（SPEC-NTA-CLI-HEALTH-CHECK-008 と同じ見分け方） */
+  const blocked = () => {
+    if (!last) return null;
+    const responseHeaders: NonNullable<NtaFetchError['responseHeaders']> = {};
+    const server = last.headers.get('server');
+    const xCache = last.headers.get('x-cache');
+    const cfId = last.headers.get('x-amz-cf-id');
+    if (server !== null) responseHeaders.server = server;
+    if (xCache !== null) responseHeaders.xCache = xCache;
+    if (cfId !== null) responseHeaders.cfId = cfId;
+    const evidence = getCdnBlockEvidence(
+      new NtaFetchError(`HTTP ${last.status}`, last.url, last.status, undefined, {
+        responseHeaders,
+      })
+    );
+    return evidence ? { url: last.url, ...evidence } : null;
+  };
+  return { fetchImpl, blocked };
+}
+
+/** 応答の error に HTTP 403 を含み、最後の応答が配信網に拒否されていれば、理由を出して skip する */
+function skipIfCdnBlocked(
+  ctx: { skip: () => void },
+  r: { error?: string },
+  rec: ReturnType<typeof recordingFetch>
+): void {
+  if (!r.error?.includes('HTTP 403')) return;
+  const b = rec.blocked();
+  if (!b) return;
+  process.stderr.write(
+    `[integration] skip: 国税庁サイトの配信網が要求を拒否しました（HTTP 403、x-amz-cf-id: ${b.cfId ?? '-'}）: ${b.url}\n`
+  );
+  ctx.skip();
+}
+
 describe('integration tests (INTEGRATION=1 でのみ実行)', () => {
   itIntegration(
     'getTsutatsu: 実 nta.go.jp から消基通 1-4-1 を取得してパースまで通る',
-    async () => {
-      const r = (await getTsutatsu({ name: '消基通', clause: '1-4-1', format: 'json' })) as {
+    async (ctx) => {
+      const rec = recordingFetch();
+      const r = (await getTsutatsu(
+        { name: '消基通', clause: '1-4-1', format: 'json' },
+        { fetchImpl: rec.fetchImpl }
+      )) as {
         clause?: { clauseNumber: string; title: string };
         sourceUrl?: string;
         legal_status?: { binds_tax_office: boolean };
         error?: string;
       };
+      skipIfCdnBlocked(ctx, r, rec);
       expect(r.error).toBeUndefined();
       expect(r.clause?.clauseNumber).toBe('1-4-1');
       expect(r.clause?.title).toContain('納税義務');
@@ -1128,11 +1181,16 @@ describe('integration tests (INTEGRATION=1 でのみ実行)', () => {
 
   itIntegration(
     'getTaxAnswer: 実 nta.go.jp から 6101 (消費税の基本) を取得',
-    async () => {
-      const r = (await getTaxAnswer({ no: '6101', format: 'json' }, { dbPath: ':memory:' })) as {
+    async (ctx) => {
+      const rec = recordingFetch();
+      const r = (await getTaxAnswer(
+        { no: '6101', format: 'json' },
+        { dbPath: ':memory:', fetchImpl: rec.fetchImpl }
+      )) as {
         taxAnswer?: { no: string; title: string };
         error?: string;
       };
+      skipIfCdnBlocked(ctx, r, rec);
       expect(r.error).toBeUndefined();
       expect(r.taxAnswer?.no).toBe('6101');
       expect(r.taxAnswer?.title).toContain('消費税');
@@ -1142,14 +1200,16 @@ describe('integration tests (INTEGRATION=1 でのみ実行)', () => {
 
   itIntegration(
     'getQa: 実 nta.go.jp から消費税 02/19 (ゴルフ会員権) を取得',
-    async () => {
+    async (ctx) => {
+      const rec = recordingFetch();
       const r = (await getQa(
         { topic: 'shohi', category: '02', id: '19', format: 'json' },
-        { dbPath: ':memory:' }
+        { dbPath: ':memory:', fetchImpl: rec.fetchImpl }
       )) as {
         qa?: { title: string };
         error?: string;
       };
+      skipIfCdnBlocked(ctx, r, rec);
       expect(r.error).toBeUndefined();
       expect(r.qa?.title).toContain('ゴルフ会員権');
     },

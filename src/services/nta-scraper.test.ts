@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   detectCharset,
   fetchNtaPage,
+  getCdnBlockEvidence,
   isNtaSoft404,
   NtaFetchError,
   normalizeCharset,
@@ -429,9 +430,22 @@ const itIntegration = integration ? it : it.skip;
 describe('fetchNtaPage — integration (INTEGRATION=1 でのみ実行)', () => {
   itIntegration(
     '消費税法基本通達 第1章第1節 を国税庁サイトから取得できる',
-    async () => {
+    async (ctx) => {
       const url = 'https://www.nta.go.jp/law/tsutatsu/kihon/shohi/01/01.htm';
-      const r = await fetchNtaPage(url);
+      let r: Awaited<ReturnType<typeof fetchNtaPage>>;
+      try {
+        r = await fetchNtaPage(url);
+      } catch (err) {
+        // v0.28.0（#167）: 国税庁サイトの配信網に拒否された取得は、サイトの変化ではないので skip する
+        const evidence = getCdnBlockEvidence(err);
+        if (evidence) {
+          process.stderr.write(
+            `[integration] skip: 国税庁サイトの配信網が要求を拒否しました（HTTP 403、x-amz-cf-id: ${evidence.cfId ?? '-'}）: ${url}\n`
+          );
+          ctx.skip();
+        }
+        throw err;
+      }
 
       expect(r.status).toBe(200);
       expect(r.sourceUrl).toBe(url);

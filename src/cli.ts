@@ -484,9 +484,9 @@ const HELP_TEXT = `${PACKAGE_INFO.name} v${PACKAGE_INFO.version}
   houki-nta-mcp --refresh-stale=<日数> --apply  N 日より古い section の通達を実際に再 DL（差分更新）
   houki-nta-mcp --refresh-stale=<日数> --apply --refresh  同じ通達を、条件付き取得を使わずに取り直す
   houki-nta-mcp --health-check               6 大コンテンツ + 4 通達（計 9 種別）の代表 URL を canary fetch + parse 検証
-  houki-nta-mcp --health-check --strict      fail があれば exit code 1（CI 用）
+  houki-nta-mcp --health-check --strict      fail があれば exit code 1、配信網に拒否された取得（blocked）だけなら exit code 2（CI 用）
   houki-nta-mcp --check-baseline-drift       /law/tsutatsu/menu.htm を正典として CANARY_TARGETS の世代移行を事前検知（Phase 5 Lv-3b）
-  houki-nta-mcp --check-baseline-drift --strict  drift があれば exit code 1（CI 用）
+  houki-nta-mcp --check-baseline-drift --strict  drift があれば exit code 1、menu.htm が配信網に拒否されたら exit code 2（CI 用）
 
 その他:
   houki-nta-mcp --version                    バージョンを表示
@@ -500,7 +500,8 @@ const HELP_TEXT = `${PACKAGE_INFO.name} v${PACKAGE_INFO.version}
   --refresh               投入する通達の節と条項を消して取り直します。文書系は取り直した内容で置き換えます
                           （ほかの通達・ほかの種別の行と、索引から消えた文書の行は残ります）
   --apply                 --refresh-stale と組み合わせて実際の再 DL を実行
-  --strict                --health-check と組み合わせて、fail があれば exit code 1
+  --strict                --health-check / --check-baseline-drift と組み合わせて、fail（drift）があれば exit code 1。
+                          国税庁サイトの配信網に拒否された取得だけのときは exit code 2
 
 環境変数:
   HOUKI_NTA_DB_PATH       DB ファイルパス（--db-path と同等）
@@ -679,6 +680,19 @@ async function runBaselineDriftCli(args: CliArgs): Promise<void> {
   process.stderr.write(`[drift-check] fetching /law/tsutatsu/menu.htm ...\n`);
   const result = await detectBaselineDrift();
 
+  // SPEC-NTA-CLI-HEALTH-CHECK-010: menu.htm の取得が配信網に拒否されたら、判定せずに結果を出して終わる
+  if (result.menuStatus === 'blocked') {
+    process.stderr.write(
+      `\n[drift-check] menu.htm の取得を国税庁サイトの配信網が拒否しました（HTTP 403）。判定していません (${(result.durationMs / 1000).toFixed(1)}s)\n`
+    );
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    if (args.strict) {
+      process.stderr.write(`\n[drift-check] --strict: menu.htm blocked by CDN → exit 2\n`);
+      process.exitCode = 2;
+    }
+    return;
+  }
+
   process.stderr.write(`\n[drift-check] ===== サマリ =====\n`);
   process.stderr.write(`  menu entries: ${result.menuEntryCount}\n`);
   for (const e of result.entries) {
@@ -710,7 +724,8 @@ async function runBaselineDriftCli(args: CliArgs): Promise<void> {
     process.stderr.write(
       `\n[drift-check] --strict: ${result.driftCount} drift detected → exit 1\n`
     );
-    process.exit(1);
+    // v0.28.0: process.exit ではなく exitCode にして、標準出力の JSON を出し切ってから終わる
+    process.exitCode = 1;
   }
 }
 
@@ -1236,7 +1251,8 @@ async function runBulkDownload(args: CliArgs): Promise<void> {
  * Phase 5 Resilience: --health-check CLI モード。
  *
  * 6 大コンテンツ + 4 通達 = 9 種別の代表 URL を canary fetch + parse 検証する。
- * 結果を JSON で stdout に出力。`--strict` 指定時は fail があれば exit code 1。
+ * 結果を JSON で stdout に出力。`--strict` 指定時は fail があれば exit code 1、
+ * 配信網に拒否された取得（blocked）だけなら exit code 2（v0.28.0、SPEC-NTA-CLI-HEALTH-CHECK-009）。
  *
  * 加えて、各 baseline ファイルの「最終 bulk DL からの経過日数」も併記して
  * 運用者が「再 bulk DL が必要か」を判断できるようにする。
@@ -1250,14 +1266,15 @@ async function runHealthCheckCli(args: CliArgs): Promise<void> {
 
   process.stderr.write(`\n[health-check] ===== サマリ =====\n`);
   for (const r of result.results) {
-    const mark = r.status === 'ok' ? '✓' : '✗';
+    // SPEC-NTA-CLI-HEALTH-CHECK-009: 配信網に拒否された代表ページは ⊘
+    const mark = r.status === 'ok' ? '✓' : r.status === 'blocked' ? '⊘' : '✗';
     const errPart = r.error ? `  err: ${r.error}` : '';
     process.stderr.write(
       `  ${mark} ${r.doc_type.padEnd(18)} ${r.label}  (${r.fetchMs}ms)${errPart}\n`
     );
   }
   process.stderr.write(
-    `\n[health-check] ${result.ok}/${result.results.length} OK (${(result.durationMs / 1000).toFixed(1)}s)\n`
+    `\n[health-check] ${result.ok}/${result.results.length} OK, fail=${result.fail}, blocked=${result.blocked} (${(result.durationMs / 1000).toFixed(1)}s)\n`
   );
 
   // baseline staleness 情報も付ける
@@ -1293,10 +1310,17 @@ async function runHealthCheckCli(args: CliArgs): Promise<void> {
 
   process.stdout.write(`${JSON.stringify({ ...result, baselineStaleness }, null, 2)}\n`);
 
-  // --strict 指定時かつ fail がある場合は exit code 1
-  if (args.strict && result.fail > 0) {
+  // --strict 指定時: fail があれば exit code 1、fail が無く拒否（blocked）だけなら exit code 2（SPEC-NTA-CLI-HEALTH-CHECK-009）。
+  // v0.28.0: process.exit ではなく exitCode にして、標準出力の JSON を出し切ってから終わる
+  if (!args.strict) return;
+  if (result.fail > 0) {
     process.stderr.write(`\n[health-check] --strict: ${result.fail} canary failed → exit 1\n`);
-    process.exit(1);
+    process.exitCode = 1;
+  } else if (result.blocked > 0) {
+    process.stderr.write(
+      `\n[health-check] --strict: ${result.blocked} canary blocked by CDN → exit 2\n`
+    );
+    process.exitCode = 2;
   }
 }
 

@@ -10,6 +10,10 @@ name: Canary (NTA site integration)
 # Phase 5 Resilience (v0.6.0): `--health-check --strict` ジョブを追加し、
 # 6 大コンテンツ + 4 通達 = 9 種別の代表 URL を canary fetch + parse 検証する。
 # 設計詳細: docs/RESILIENCE.md §5.6 / §5.7
+#
+# v0.28.0（#167）: 国税庁サイトは CloudFront を通して配信されており、GitHub Actions の実行環境の
+# IP の一部が配信網に拒否される（HTTP 403・server: CloudFront）。拒否はサイトの変化ではないので、
+# 拒否だけのときはジョブを失敗にせず、::warning:: とジョブの summary に書く。
 
 on:
   schedule:
@@ -31,7 +35,23 @@ jobs:
       - name: Run integration tests against nta.go.jp
         env:
           INTEGRATION: '1'
-        run: npm test
+        shell: bash
+        run: |
+          # 配信網に拒否された取得のテストは skip し、標準エラー出力に [integration] skip: の行を出す（#167）
+          npm test 2>&1 | tee integration.log
+          skipped=$(grep -F '[integration] skip:' integration.log || true)
+          if [ -n "$skipped" ]; then
+            while IFS= read -r line; do
+              echo "::warning title=integration skipped (blocked by CDN)::${line#\[integration\] skip: }"
+            done <<< "$skipped"
+            {
+              echo '## integration: 国税庁サイトの配信網に拒否されたため skip したテスト'
+              echo
+              echo '```'
+              echo "$skipped"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   # Phase 5 Resilience: 9 種別の代表 URL を canary fetch + parse 検証
   health-check:
@@ -46,12 +66,46 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Run --health-check --strict
-        run: node ./dist/index.js --health-check --strict
+        shell: bash
+        run: |
+          # 終了コード: 0 = すべて ok、1 = fail あり（サイトの変化の疑い）、2 = 配信網に拒否された取得だけ（#167）
+          set +e
+          node ./dist/index.js --health-check --strict > health-check.json
+          code=$?
+          set -e
+          cat health-check.json
+          if [ "$code" -eq 2 ]; then
+            node -e '
+              const r = JSON.parse(require("node:fs").readFileSync("health-check.json", "utf8"));
+              const blocked = r.results.filter((x) => x.status === "blocked");
+              for (const x of blocked) {
+                console.log(`::warning title=health-check blocked by CDN::${x.doc_type} ${x.url} (x-amz-cf-id: ${x.blocked?.cfId ?? "-"})`);
+              }
+            '
+            node -e '
+              const r = JSON.parse(require("node:fs").readFileSync("health-check.json", "utf8"));
+              const lines = [
+                "## health-check: 国税庁サイトの配信網に拒否された取得",
+                "",
+                `ok=${r.ok}, fail=${r.fail}, blocked=${r.blocked}。拒否された代表ページは確かめていません。`,
+                "",
+                "| doc_type | URL | server | x-cache | x-amz-cf-id |",
+                "| --- | --- | --- | --- | --- |",
+                ...r.results
+                  .filter((x) => x.status === "blocked")
+                  .map((x) => `| ${x.doc_type} | ${x.url} | ${x.blocked?.server ?? "-"} | ${x.blocked?.xCache ?? "-"} | ${x.blocked?.cfId ?? "-"} |`),
+              ];
+              console.log(lines.join("\n"));
+            ' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          exit "$code"
 
   # Phase 5 Resilience Lv-3b: menu.htm を真の正典として CANARY_TARGETS の世代移行を事前検知
   # health-check が落ちる前に「baseline URL は menu に存在するか」を確認するレイヤ。
   # ここで strict にしないのは、`generation-drift` (新世代併存) を warning として扱いたいため。
   # 真に baseline 更新が必要な `missing` のみ即時 fail させる運用にしたい場合は --strict を追加。
+  # menu.htm の取得が配信網に拒否されたときは JSON の menuStatus が blocked になる（#167）ので、警告にする。
   baseline-drift:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -64,4 +118,24 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Run --check-baseline-drift
-        run: node ./dist/index.js --check-baseline-drift
+        shell: bash
+        run: |
+          node ./dist/index.js --check-baseline-drift > baseline-drift.json
+          cat baseline-drift.json
+          status=$(node -p 'JSON.parse(require("node:fs").readFileSync("baseline-drift.json", "utf8")).menuStatus')
+          if [ "$status" = "blocked" ]; then
+            cf_id=$(node -p 'JSON.parse(require("node:fs").readFileSync("baseline-drift.json", "utf8")).blocked?.cfId ?? "-"')
+            echo "::warning title=baseline-drift blocked by CDN::menu.htm の取得を国税庁サイトの配信網が拒否しました（HTTP 403、x-amz-cf-id: ${cf_id}）。判定していません"
+            node -e '
+              const r = JSON.parse(require("node:fs").readFileSync("baseline-drift.json", "utf8"));
+              console.log([
+                "## baseline-drift: menu.htm の取得が国税庁サイトの配信網に拒否された",
+                "",
+                "判定していません。",
+                "",
+                "| URL | server | x-cache | x-amz-cf-id |",
+                "| --- | --- | --- | --- |",
+                `| ${r.menuUrl} | ${r.blocked?.server ?? "-"} | ${r.blocked?.xCache ?? "-"} | ${r.blocked?.cfId ?? "-"} |`,
+              ].join("\n"));
+            ' >> "$GITHUB_STEP_SUMMARY"
+          fi

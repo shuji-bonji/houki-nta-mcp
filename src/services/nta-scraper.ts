@@ -75,13 +75,22 @@ export class NtaFetchError extends Error {
   public readonly kind: NtaFetchFailureKind;
   /** `kind` が `unreachable` のときの `cause.code`（例: `ENOTFOUND`） */
   public readonly causeCode?: string;
+  /**
+   * HTTP の応答を受け取って失敗したときの、配信網の見分けに使う応答のヘッダー（v0.28.0、SPEC-NTA-CLI-HEALTH-CHECK-008）。
+   * 応答に無いヘッダーは持たない
+   */
+  public readonly responseHeaders?: NtaResponseHeaders;
 
   constructor(
     message: string,
     url: string,
     status?: number,
     cause?: unknown,
-    failure: { kind?: NtaFetchFailureKind; causeCode?: string } = {}
+    failure: {
+      kind?: NtaFetchFailureKind;
+      causeCode?: string;
+      responseHeaders?: NtaResponseHeaders;
+    } = {}
   ) {
     super(message);
     this.name = 'NtaFetchError';
@@ -90,7 +99,59 @@ export class NtaFetchError extends Error {
     if (cause !== undefined) this.cause = cause;
     this.kind = failure.kind ?? (status !== undefined ? 'http' : 'network');
     if (failure.causeCode !== undefined) this.causeCode = failure.causeCode;
+    if (failure.responseHeaders !== undefined) this.responseHeaders = failure.responseHeaders;
   }
+}
+
+/** 失敗した応答のヘッダーのうち、配信網（CloudFront）の見分けに使うもの */
+export interface NtaResponseHeaders {
+  /** `server` */
+  server?: string;
+  /** `x-cache` */
+  xCache?: string;
+  /** `x-amz-cf-id` */
+  cfId?: string;
+}
+
+/**
+ * 配信網に拒否された取得の根拠（SPEC-NTA-CLI-HEALTH-CHECK-008）。
+ * `--health-check` と `--check-baseline-drift` の結果の `blocked` にそのまま入れる。ヘッダーが無ければ `null`
+ */
+export interface CdnBlockEvidence {
+  server: string | null;
+  xCache: string | null;
+  cfId: string | null;
+}
+
+/**
+ * 国税庁サイトへの取得が配信網（CloudFront）に拒否されたかを見分ける（v0.28.0、SPEC-NTA-CLI-HEALTH-CHECK-008、#167）。
+ *
+ * HTTP 403 で、応答の `server` が `CloudFront`（大文字と小文字は区別しない）なら拒否として根拠を返し、
+ * それ以外（`server` が元のサーバーの値の 403、403 でない失敗、`NtaFetchError` でない値）は `null` を返す。
+ * 国税庁サイトの元のサーバーの応答の `server` は `Apache`（2026-12-15 JST）で、
+ * CloudFront が自分で返す応答（AWS WAF の拒否を含む）は `server: CloudFront` になる、という前提で見分ける。
+ */
+export function getCdnBlockEvidence(err: unknown): CdnBlockEvidence | null {
+  if (!(err instanceof NtaFetchError) || err.status !== 403) return null;
+  const headers = err.responseHeaders;
+  if (headers?.server?.trim().toLowerCase() !== 'cloudfront') return null;
+  return {
+    server: headers.server ?? null,
+    xCache: headers.xCache ?? null,
+    cfId: headers.cfId ?? null,
+  };
+}
+
+/** 応答から配信網の見分けに使うヘッダーを取り出す（無いヘッダーは入れない） */
+function pickResponseHeaders(res: Response): NtaResponseHeaders {
+  const picked: NtaResponseHeaders = {};
+  const server = res.headers.get('server');
+  const xCache = res.headers.get('x-cache');
+  const cfId = res.headers.get('x-amz-cf-id');
+  if (server !== null) picked.server = server;
+  if (xCache !== null) picked.xCache = xCache;
+  if (cfId !== null) picked.cfId = cfId;
+  return picked;
 }
 
 /** 例外の `cause.code`（無ければ例外そのものの `code`）を読む */
@@ -264,7 +325,10 @@ async function doFetch(
     }
 
     if (!res.ok) {
-      throw new NtaFetchError(`HTTP ${res.status} ${res.statusText}`, url, res.status);
+      // v0.28.0（SPEC-NTA-CLI-HEALTH-CHECK-008）: 配信網に拒否されたかを後で見分けられるよう、応答のヘッダーを持たせる
+      throw new NtaFetchError(`HTTP ${res.status} ${res.statusText}`, url, res.status, undefined, {
+        responseHeaders: pickResponseHeaders(res),
+      });
     }
 
     // soft-404 検知 (Phase 5 Resilience Lv-3a):

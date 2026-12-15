@@ -14,7 +14,7 @@ import { parseBunshoMainIndex } from './bunshokaitou-parser.js';
 import type { BaselineDocType } from './health-store.js';
 import { parseJimuUneiIndex } from './jimu-unei-parser.js';
 import { parseKaiseiIndex } from './kaisei-toc-parser.js';
-import { fetchNtaPage } from './nta-scraper.js';
+import { type CdnBlockEvidence, fetchNtaPage, getCdnBlockEvidence } from './nta-scraper.js';
 import { parseQaJirei } from './qa-parser.js';
 import { parseTaxAnswer } from './tax-answer-parser.js';
 import { parseTsutatsuSection } from './tsutatsu-parser.js';
@@ -35,9 +35,12 @@ export interface CanaryResult {
   doc_type: BaselineDocType;
   label: string;
   url: string;
-  status: 'ok' | 'fail';
+  /** `blocked` は国税庁サイトの配信網に拒否された取得（v0.28.0、SPEC-NTA-CLI-HEALTH-CHECK-009） */
+  status: 'ok' | 'fail' | 'blocked';
   fetchMs: number;
   error?: string;
+  /** `status` が `blocked` のときだけ付ける、拒否の根拠の応答のヘッダー（SPEC-NTA-CLI-HEALTH-CHECK-008） */
+  blocked?: CdnBlockEvidence;
 }
 
 /** Health check 全体の結果 */
@@ -47,6 +50,8 @@ export interface HealthCheckResult {
   results: CanaryResult[];
   ok: number;
   fail: number;
+  /** `status` が `blocked` の件数（v0.28.0、SPEC-NTA-CLI-HEALTH-CHECK-009）。ok・fail・blocked の合計は代表ページの件数 */
+  blocked: number;
 }
 
 export interface HealthCheckOptions {
@@ -160,7 +165,8 @@ export const CANARY_TARGETS: CanaryTarget[] = [
  * 6 大コンテンツ + 4 通達 (= 9 種別) の canary fetch + parse を順次実行する。
  *
  * 各 fetch 失敗 / parse 失敗は CanaryResult.status='fail' として記録され、
- * 後続も継続する（fail-soft）。
+ * 後続も継続する（fail-soft）。配信網に拒否された取得は status='blocked' にして解析しない
+ * （v0.28.0、SPEC-NTA-CLI-HEALTH-CHECK-009）。
  */
 export async function runHealthCheck(options: HealthCheckOptions = {}): Promise<HealthCheckResult> {
   const { fetchImpl, onProgress } = options;
@@ -202,6 +208,20 @@ export async function runHealthCheck(options: HealthCheckOptions = {}): Promise<
       }
     } catch (fetchErr) {
       const fetchMs = Date.now() - fetchStart;
+      // SPEC-NTA-CLI-HEALTH-CHECK-008・009: 配信網に拒否された取得は、サイトの変化（fail）と分けて数える
+      const evidence = getCdnBlockEvidence(fetchErr);
+      if (evidence) {
+        results.push({
+          doc_type: target.doc_type,
+          label: target.label,
+          url: target.url,
+          status: 'blocked',
+          fetchMs,
+          error: 'fetch: HTTP 403 Forbidden（国税庁サイトの配信網が要求を拒否しました）',
+          blocked: evidence,
+        });
+        continue;
+      }
       const msg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
       results.push({
         doc_type: target.doc_type,
@@ -216,8 +236,9 @@ export async function runHealthCheck(options: HealthCheckOptions = {}): Promise<
 
   const ok = results.filter((r) => r.status === 'ok').length;
   const fail = results.filter((r) => r.status === 'fail').length;
+  const blocked = results.filter((r) => r.status === 'blocked').length;
   const durationMs = Date.now() - startMs;
-  return { ranAt, durationMs, results, ok, fail };
+  return { ranAt, durationMs, results, ok, fail, blocked };
 }
 
 function sleep(ms: number): Promise<void> {
