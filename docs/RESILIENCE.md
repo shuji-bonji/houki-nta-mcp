@@ -199,39 +199,62 @@ bulk DL 全件のうち **updatedDocs 比率が 50% を超えた**場合は「�
 houki-nta-mcp --health-check
 ```
 
-出力例（pseudo-code）:
+出力例（v0.28.0。標準エラー出力のサマリ。9 件のうち 2 件が国税庁サイトの配信網に拒否されたとき）:
 
 ```
-[health-check] 2026-05-04 09:00 — checking 6 contents
+[health-check] ===== サマリ =====
+  ✓ tsutatsu-shohi     消基通 第1章 第4節  (234ms)
+  ⊘ tsutatsu-shotoku   所基通 2-4  (41ms)  err: fetch: HTTP 403 Forbidden（国税庁サイトの配信網が要求を拒否しました）
+  ...
+  ✓ qa-jirei           質疑応答事例 shohi/02/19  (224ms)
 
-  ✓ tsutatsu (消基通)         5-1-9        parse OK    fetched 234ms
-  ✓ kaisei                   0026003-067  parse OK    fetched 312ms
-  ✓ jimu-unei (shotoku)      shinkoku/170331  parse OK  fetched 267ms
-  ✓ bunshokaitou             shotoku/250416   parse OK  fetched 289ms
-  ✓ tax-answer               6101         parse OK    fetched 198ms
-  ✓ qa-jirei                 shohi/02/19  parse OK    fetched 224ms
+[health-check] 7/9 OK, fail=0, blocked=2 (10.4s)
 
-[summary]
-  health: ok
-  baseline staleness: 1d (last bulk DL: 2026-05-03)
-  recommended action: none
+[health-check] --strict: 2 canary blocked by CDN → exit 2
 ```
+
+標準出力には `ranAt`・`durationMs`・`results`・`ok`・`fail`・`blocked` と、種別ごとの baseline の最終実行（`baselineStaleness`）を JSON で出す。
+
+#### 配信網に拒否された取得（v0.28.0、#167）
+
+国税庁サイトは CloudFront を通して配信されている。2026-12-14 から、GitHub Actions の実行環境の IP の一部が配信網に拒否され（HTTP 403）、Canary がサイトの変化と関係なく落ちるようになった。v0.28.0 から、HTTP 403 で応答の `server` が `CloudFront` のときを「配信網に拒否された取得」として、サイトの変化（`fail`）と分けて扱う（SPEC-NTA-CLI-HEALTH-CHECK-008〜010）。
+
+- `--health-check`: 拒否された代表ページは `status: "blocked"` になり、解析しない。根拠として応答のヘッダー `server`・`x-cache`・`x-amz-cf-id` を `blocked`（`server`・`xCache`・`cfId`）に残す
+- `--check-baseline-drift`: menu.htm の取得が拒否されたら、判定せずに `menuStatus: "blocked"` を出して終わる
+- `server` が `CloudFront` でない 403（元のサーバーが返した 403）は、今までどおり取得の失敗（`fail`、menu.htm なら例外）
+
+`--strict` の終了コードは次のとおり。
+
+| コマンド | 終了コード 1 | 終了コード 2 |
+| --- | --- | --- |
+| `--health-check --strict` | `fail` が 1 件以上（サイトの変化の疑い） | `fail` が 0 で `blocked` が 1 件以上 |
+| `--check-baseline-drift --strict` | `driftCount` が 1 以上 | menu.htm の取得が拒否された |
+
+`--strict` が無ければ、どちらも終了コード 0（menu.htm がほかの理由で取れないときの `--check-baseline-drift` は、今までどおり例外で終了コード 1）。
 
 ### 5.7 CI canary 拡充
 
 既存の Phase 1c で導入した canary integration test を 6 種別に拡張。週次 cron で実行し、失敗時に GitHub Issues 自動作成（v0.7+ で対応）。
 
 ```yaml
-# .github/workflows/canary.yml （概念）
+# .github/workflows/canary.yml （概念。実物は 5.11）
 on:
-  schedule: [cron: '0 0 * * 1'] # 毎週月曜 UTC 00:00
+  schedule: [cron: '0 1 * * 1'] # 毎週月曜 UTC 01:00（JST 10:00）
 jobs:
-  canary:
+  health-check:
     runs-on: ubuntu-latest
     steps:
       - run: npm ci
       - run: npm run build
-      - run: ./dist/index.js --health-check --strict
+      - shell: bash
+        run: |
+          set +e
+          node ./dist/index.js --health-check --strict > health-check.json
+          code=$?
+          set -e
+          # 2 = 配信網に拒否された取得だけ（v0.28.0）。::warning:: と summary に書いてジョブは成功にする
+          if [ "$code" -eq 2 ]; then echo "::warning::..."; exit 0; fi
+          exit "$code"
 ```
 
 ### 5.8 推奨運用フロー（README にも記載）
@@ -341,9 +364,9 @@ sisan/sozoku/kaisei/kaisei_a.htm         → 'sisan/sozoku/kaisei'
 
 | job              | strict | 目的                                                                                   |
 | ---------------- | :----: | -------------------------------------------------------------------------------------- |
-| `integration`    |   -    | `INTEGRATION=1 npm test` で実 fetch を含むテスト                                       |
-| `health-check`   |   ✓    | 9 種別の canary fetch + parse。Lv-3a により soft-404 はここで明示的に fail する        |
-| `baseline-drift` |   -    | menu.htm 突合で世代移行を事前検知 (`generation-drift` は warning 扱いで fail させない) |
+| `integration`    |   -    | `INTEGRATION=1 npm test` で実 fetch を含むテスト。配信網に拒否されたテストは skip し、`::warning::` と summary に書く（v0.28.0） |
+| `health-check`   |   ✓    | 9 種別の canary fetch + parse。Lv-3a により soft-404 はここで明示的に fail する。終了コード 2（配信網に拒否された取得だけ）は `::warning::` と summary に書いて成功にする（v0.28.0） |
+| `baseline-drift` |   -    | menu.htm 突合で世代移行を事前検知 (`generation-drift` は warning 扱いで fail させない)。JSON の `menuStatus` が `blocked` なら `::warning::` と summary に書く（v0.28.0） |
 
 `health-check` で気付くより前に `baseline-drift` が generation-drift を上申し、運用者が baseline URL を更新する→ canary が落ちずに済む、という流れが理想。
 

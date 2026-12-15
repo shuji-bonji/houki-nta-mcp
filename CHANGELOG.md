@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+閉じる Issue: #167
+
+### Changed
+
+- `--health-check` と `--check-baseline-drift` は、国税庁サイトへの取得が HTTP 403 で、応答の `server` が `CloudFront` のとき、配信網に拒否された取得として扱うようにしました（#167、SPEC-NTA-CLI-HEALTH-CHECK-008）。GitHub Actions の実行環境の IP の一部が拒否され、Canary が国税庁サイトの変化と関係なく落ちていたためです。根拠として応答のヘッダー `server`・`x-cache`・`x-amz-cf-id` を結果の `blocked` に残します
+  - `--health-check`: 拒否された代表ページは `status: "blocked"` になり、結果の JSON の `blocked` に件数が入ります。まとめの行は `[health-check] <ok>/9 OK, fail=<fail>, blocked=<blocked> (<秒>s)` です。`--strict` では、`fail` が 0 で `blocked` が 1 件以上なら終了コード 2 で終わります（0.27.1 までは `status: "fail"` で終了コード 1。SPEC-NTA-CLI-HEALTH-CHECK-009）
+  - `--check-baseline-drift`: 結果の JSON に `menuStatus`（`ok` / `blocked`）を付けます。menu.htm の取得が拒否されたときは、判定せずに `menuStatus: "blocked"` を出して終わり、`--strict` 付きなら終了コード 2、無ければ 0 です（0.27.1 までは例外で終わり、`--strict` が無くても終了コード 1。SPEC-NTA-CLI-HEALTH-CHECK-010）
+- Canary の workflow は、拒否だけのときはジョブを失敗にせず、警告とジョブの summary に書くようにしました。`INTEGRATION=1` のテストは、配信網に拒否された 403 のときは skip します
+- `--health-check --strict` と `--check-baseline-drift --strict` は、終了コードを `process.exit` ではなく `process.exitCode` で返すようにしました。標準出力の JSON を出し切ってから終わります。終了コードの値は上のとおりです
+
+### 互換性
+
+| 場面 | 0.27.1 | 0.28.0 |
+| --- | --- | --- |
+| `--health-check` で代表ページの取得が 403・`server: CloudFront` | `status: "fail"`、`--strict` で終了コード 1 | `status: "blocked"` と `blocked`（ヘッダー 3 項目）、最上位の `blocked` に件数、`--strict` で `fail` が 0 なら終了コード 2 |
+| `--health-check` の結果の JSON | `ok`・`fail` | `ok`・`fail`・`blocked` |
+| `--health-check` のまとめの行 | `[health-check] <ok>/9 OK (<秒>s)` | `[health-check] <ok>/9 OK, fail=<fail>, blocked=<blocked> (<秒>s)` |
+| `--check-baseline-drift` で menu.htm の取得が 403・`server: CloudFront` | 例外（`fatal error`）、JSON 無し、終了コード 1 | `menuStatus: "blocked"` の JSON、`--strict` で終了コード 2、無ければ 0 |
+| `--check-baseline-drift` の結果の JSON | `menuStatus` 無し | `menuStatus`（`ok` / `blocked`）を常に付ける |
+
+`--health-check --strict` の終了コードを `!= 0` で見ている呼び出し側（README の cron の例など）は、拒否だけのときも今までどおり 0 以外を受け取ります。`== 1` で見ている呼び出し側は、拒否だけのときに 1 でなく 2 を受け取ります。
+
 ## [0.27.1] - 2026-10-12
 
 **patch リリース** — `nta_get_tsutatsu` で、bulk download 済みの通達に求めた条項が無いとき（`ARTICLE_NOT_FOUND`、DB の経路）の `hint` と `next_actions` を、国税庁サイトの経路（候補ページのどれにも条項が無いとき）と同じ組み立てにした。あわせて、`ARTICLE_NOT_FOUND` で `available_clauses`（最大 50 件）を返すときに、一覧の元になった条項の総数を `available_clauses_total` に付け、50 件で切れたことを `hint` に書くようにした（#164）。仕様 PR は #PR-SPEC（差分 `20261012-tsutatsu-db-not-found-guide`。SPEC-NTA-GET-TSUTATSU-005・010・SPEC-NTA-DB-SCHEMA-027 を変え、SPEC-NTA-GET-TSUTATSU-019 を足した）。`code`・`error` と既存のフィールドは変えていない。DB のスキーマの版は 12 のまま。
