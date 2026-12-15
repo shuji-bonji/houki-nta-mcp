@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-15
+pr: 168
 implementation: required
 targets: [cli_health_check]
 ---
