@@ -131,9 +131,11 @@ stable リリースは **GitHub Actions が自動 publish** しますが、`dist
 ### stable リリース (vX.Y.Z)
 
 ```bash
-# 1. version bump + CHANGELOG / README / llms.txt 更新（PR でレビュー）
-# 2. tag を切って push
-git tag vX.Y.Z
+# 1. CHANGELOG / README / llms.txt 更新（PR でレビュー）
+# 2. 版を上げる。package.json・package-lock.json に加えて、server.json と
+#    .claude-plugin/plugin.json の版も scripts/sync-version.mjs が同じ版にし、
+#    1 つのコミットにして tag vX.Y.Z を付ける（--sign-git-tag は任意）
+npm version minor   # または patch / major
 git push origin main --tags
 # → CI が自動で npm publish --tag latest を実行（OIDC）
 

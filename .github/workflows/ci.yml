@@ -18,6 +18,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
+      # package.json の版と server.json・.claude-plugin/plugin.json の版がそろっているか
+      - run: node scripts/sync-version.mjs --check
 
   spec-gate:
     runs-on: ubuntu-latest

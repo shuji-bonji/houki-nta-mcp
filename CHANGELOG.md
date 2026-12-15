@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- 版を上げる `npm version <patch|minor|major>` で、`server.json`（MCP レジストリに登録する版。`version` と `packages[].version`）と `.claude-plugin/plugin.json` の `version` も同じ版にし、同じコミットに入れるようにしました（`package.json` の `version` スクリプトから `scripts/sync-version.mjs` を呼ぶ）。0.28.0 では `server.json` だけが 0.27.1 のまま残り、`mcp-publisher publish` が重複した版として断られていました。CI の lint ジョブでは `node scripts/sync-version.mjs --check` で 3 つのファイルの版がそろっているかを確かめます。npm で配布する中身（`dist/`）は変わりません
+
 ## [0.28.0] - 2026-12-15
 
 閉じる Issue: #167

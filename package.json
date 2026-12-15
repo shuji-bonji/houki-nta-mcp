@@ -57,7 +57,8 @@
     "format": "biome format --write src",
     "format:check": "biome format src",
     "check": "biome check --write src",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "version": "node scripts/sync-version.mjs && git add server.json .claude-plugin/plugin.json"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.0.0",
