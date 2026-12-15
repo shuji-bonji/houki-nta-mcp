@@ -100,6 +100,31 @@ jobs:
             exit 0
           fi
           exit "$code"
+      # 一時的な診断（#167 の続き）。0.28.0 は 403 で server: CloudFront のときを配信網の拒否と見分けるが、
+      # 2026-12-15 の実行では 9 件とも fail のままだった（server が CloudFront でなかった）。
+      # 拒否されたときの実際の応答ヘッダーを集めるため、health-check が失敗したときだけ、
+      # 同じ User-Agent で代表ページを取りに行き、ステータスと応答ヘッダーをすべてログに出す。
+      # 見分け方を決める仕様の差分を出したら、このステップは外す。
+      - name: Diagnose 403 response headers (temporary)
+        if: failure()
+        shell: bash
+        run: |
+          ua="$(node -p '`${require("./package.json").name}/${require("./package.json").version} (+https://github.com/shuji-bonji/houki-nta-mcp)`')"
+          echo "User-Agent: ${ua}"
+          echo "runner の外向きの IP: $(curl -sS --max-time 10 https://api.ipify.org || echo '-')"
+          for url in \
+            https://www.nta.go.jp/law/tsutatsu/kihon/shohi/01/04.htm \
+            https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6101.htm \
+            https://www.nta.go.jp/law/tsutatsu/menu.htm; do
+            echo "::group::${url}"
+            curl -sS --max-time 20 -o /dev/null -D - \
+              -H "User-Agent: ${ua}" \
+              -H 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' \
+              -H 'Accept-Language: ja' \
+              "${url}" || echo "curl failed: $?"
+            echo "::endgroup::"
+            sleep 1
+          done
 
   # Phase 5 Resilience Lv-3b: menu.htm を真の正典として CANARY_TARGETS の世代移行を事前検知
   # health-check が落ちる前に「baseline URL は menu に存在するか」を確認するレイヤ。
