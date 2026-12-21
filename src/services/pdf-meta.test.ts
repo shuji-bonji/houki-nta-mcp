@@ -346,18 +346,45 @@ describe('buildPdfNextActions (v0.19.0)', () => {
     expect(actions[0].example).toEqual({ url: 'https://x/c.pdf', splitColumns: 2 });
   });
 
-  it('同 kind 内では最初に出現した PDF が代表になり、出力は kind 優先度順', () => {
+  it('SPEC-NTA-INSPECT-PDF-META-009 同じ kind の PDF が複数あっても PDF ごとに 1 件（#172）。順は attachedPdfs と同じ kind 優先度順、同じ kind の中は入力の順', () => {
     const actions = buildPdfNextActions([
       { title: '通知', url: 'https://x/n.pdf', kind: 'notice' },
       { title: '別紙1', url: 'https://x/a1.pdf', kind: 'attachment' },
       { title: '別紙2', url: 'https://x/a2.pdf', kind: 'attachment' },
       { title: '新旧対照表', url: 'https://x/c.pdf', kind: 'comparison' },
     ]);
-    expect(actions.map((a) => a.example?.url)).toEqual([
-      'https://x/c.pdf',
-      'https://x/a1.pdf',
-      'https://x/n.pdf',
-      'https://x/c.pdf',
+    expect(actions.map((a) => [a.action, a.example?.url])).toEqual([
+      ['pdf-reader-mcp:read_url', 'https://x/c.pdf'],
+      ['pdf-reader-mcp:read_url', 'https://x/a1.pdf'],
+      ['pdf-reader-mcp:read_url', 'https://x/a2.pdf'],
+      ['pdf-reader-mcp:read_url', 'https://x/n.pdf'],
+      ['read_pdf', 'https://x/c.pdf'],
+    ]);
+  });
+
+  it('SPEC-NTA-INSPECT-PDF-META-009 comparison 3 件: 保存しないときも save: true のときも pdf-reader-mcp の分が 3 件（#172）', () => {
+    const pdfs = [
+      { title: '別紙1', url: 'https://x/01.pdf', kind: 'comparison' as const },
+      { title: '別紙2', url: 'https://x/02.pdf', kind: 'comparison' as const },
+      { title: '別紙3', url: 'https://x/03.pdf', kind: 'comparison' as const },
+    ];
+    expect(buildPdfNextActions(pdfs).map((a) => [a.action, a.example])).toEqual([
+      ['pdf-reader-mcp:read_url', { url: 'https://x/01.pdf', splitColumns: 2 }],
+      ['pdf-reader-mcp:read_url', { url: 'https://x/02.pdf', splitColumns: 2 }],
+      ['pdf-reader-mcp:read_url', { url: 'https://x/03.pdf', splitColumns: 2 }],
+      ['read_pdf', { url: 'https://x/01.pdf' }],
+    ]);
+
+    const saved = new Map([
+      ['https://x/01.pdf', '/files/01.pdf'],
+      ['https://x/02.pdf', '/files/02.pdf'],
+      ['https://x/03.pdf', '/files/03.pdf'],
+    ]);
+    expect(buildPdfNextActions(pdfs, saved).map((a) => [a.action, a.example])).toEqual([
+      ['pdf-reader-mcp:extract_tables', { filePath: '/files/01.pdf' }],
+      ['pdf-reader-mcp:extract_tables', { filePath: '/files/02.pdf' }],
+      ['pdf-reader-mcp:extract_tables', { filePath: '/files/03.pdf' }],
+      ['read_pdf', { url: 'https://x/01.pdf', path: '/files/01.pdf' }],
     ]);
   });
 

@@ -1441,8 +1441,12 @@ describe('nta_inspect_pdf_meta — Phase 4-2 (v0.7.1) / Phase 4 self-feedback (v
     expect(r.attachedPdfs.find((p) => p.title === '新旧対応表')?.kind).toBe('comparison');
     // #44: kaisei の「別紙1」は新旧対照表本体として comparison に補正される
     expect(r.attachedPdfs.find((p) => p.title === '別紙1')?.kind).toBe('comparison');
-    // next_actions は kind ごとに 1 件なので comparison 1 件 + 汎用 1 件
-    expect(r.next_actions?.map((a) => a.action)).toEqual(['pdf-reader-mcp:read_url', 'read_pdf']);
+    // next_actions は PDF ごとに 1 件なので comparison 2 件 + 汎用 1 件（#172）
+    expect(r.next_actions?.map((a) => a.action)).toEqual([
+      'pdf-reader-mcp:read_url',
+      'pdf-reader-mcp:read_url',
+      'read_pdf',
+    ]);
   });
 
   it('SPEC-NTA-INSPECT-PDF-META-004 SPEC-NTA-INSPECT-PDF-META-005 SPEC-NTA-INSPECT-PDF-META-006 #44: 改正通達の「別紙 N」だけの PDF は comparison として返り、kind: "comparison" で絞れる', async () => {
