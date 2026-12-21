@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-21
+pr: 170
 implementation: required
 targets: [nta_inspect_pdf_meta]
 ---
