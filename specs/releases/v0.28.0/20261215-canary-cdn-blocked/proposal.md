@@ -9,7 +9,7 @@ targets: [cli_health_check]
 
 - 対象: `cli_health_check` の `specs/current/cli_health_check/spec.md`
 - 実装の変更の補足: 下の「実装の変更」
-- 状態: 草案（承認待ち）
+- 状態: 取り込み済み（v0.28.0）
 - 起こした日: 2026-12-15（JST）
 - 起こした役: Spec Steward
 - 対象 Issue: houki-nta-mcp #167（Canary が国税庁サイトの配信網（CloudFront）の 403 で落ちる。拒否された取得をサイトの変化と区別したい）
