@@ -57,7 +57,7 @@ flowchart TD
   Q -- はい --> T
   O --> T
   R --> T
-  M -- いいえ --> T["kind ごとの呼び出し例と read_pdf の 1 件を next_actions に付ける（009）。保存できた PDF は file_path を渡す形にする（012）。保存した unknown の PDF は先に中身を確かめる形にする（014）"]
+  M -- いいえ --> T["kind ごとの呼び出し例と read_pdf の 1 件を next_actions に付ける（009）。保存できた PDF は filePath を渡す形にする（012）。保存した unknown の PDF は先に中身を確かめる形にする（014）"]
   T --> U["kind の順の attachedPdfs・docType ごとの legal_status（016）などの応答（002）と、save: true のときは saved[]（010）を返す"]
 ```
 
@@ -143,12 +143,14 @@ DB に入っている PDF に `kind` が無い（v0.6.0 期に投入した文書
 
 | `read_strategy`          | `example`                   |
 | ------------------------ | --------------------------- |
-| `tables`（`comparison`） | `{ url, split_columns: 2 }` |
+| `tables`（`comparison`） | `{ url, splitColumns: 2 }`  |
 | `tables`（`attachment`） | `{ url }`                   |
 | `text`                   | `{ url }`                   |
 | `sample`                 | `{ url, pages: "1" }`       |
 
-例: 「新旧対照表」と「別紙1 計算明細書」のある改正通達を `save` 無しで呼ぶと、`next_actions` の `action` は `pdf-reader-mcp:read_url`・`pdf-reader-mcp:read_url`・`read_pdf` の 3 件で、`example` は順に `{ url: "…/a.pdf", split_columns: 2 }`・`{ url: "…/b.pdf" }`・`{ url: "…/a.pdf" }` になる。
+例: 「新旧対照表」と「別紙1 計算明細書」のある改正通達を `save` 無しで呼ぶと、`next_actions` の `action` は `pdf-reader-mcp:read_url`・`pdf-reader-mcp:read_url`・`read_pdf` の 3 件で、`example` は順に `{ url: "…/a.pdf", splitColumns: 2 }`・`{ url: "…/b.pdf" }`・`{ url: "…/a.pdf" }` になる（v0.28.0 では、1 件目の `example` は `{ url: "…/a.pdf", split_columns: 2 }` だった）。
+
+`example` の引数名は pdf-reader-mcp 0.39.0 以降のもの（camelCase）である。pdf-reader-mcp は 0.41.0 から 0.38.0 までの名前（`split_columns` など）を含む呼び出しを `INVALID_ARGUMENT` で断る。
 
 ### SPEC-NTA-INSPECT-PDF-META-010 save: true で PDF を保存し、saved[] に絶対パスを返す。保存する PDF が 0 件でも `saved: []` を返す
 
@@ -162,11 +164,11 @@ DB に入っている PDF に `kind` が無い（v0.6.0 期に投入した文書
 
 取得の応答が 2xx でない PDF は、`saved[]` から落とさず `path: null`・`bytes: null`・`cached: false`・`error`（例: `HTTP 404`）で残す。他の PDF の保存は続ける。1 件でも失敗があれば `note` に `<件数> 件の PDF を保存できませんでした（saved[].error を参照）。その PDF は URL のまま読んでください` と書く。失敗した PDF の `next_actions` は保存していないときと同じ（`pdf-reader-mcp:read_url`）になる。
 
-### SPEC-NTA-INSPECT-PDF-META-012 保存した PDF の next_actions は file_path を渡す形にする
+### SPEC-NTA-INSPECT-PDF-META-012 保存した PDF の next_actions は filePath を渡す形にする
 
-保存に成功した PDF の `next_actions` の 1 件は、`example` に `url` の代わりに `{ file_path: <saved[].path> }` を持つ。`action` は `read_strategy` が `tables` なら `pdf-reader-mcp:extract_tables`、`text` なら `pdf-reader-mcp:read_text`。汎用の `read_pdf` の `example` は `{ url, path }` になる。
+保存に成功した PDF の `next_actions` の 1 件は、`example` に `url` の代わりに `{ filePath: <saved[].path> }` を持つ。`filePath` は pdf-reader-mcp 0.39.0 以降の引数名である（0.38.0 までは `file_path`。0.41.0 からは `file_path` を含む呼び出しを `INVALID_ARGUMENT` で断る）。`action` は `read_strategy` が `tables` なら `pdf-reader-mcp:extract_tables`、`text` なら `pdf-reader-mcp:read_text`。汎用の `read_pdf` の `example` は `{ url, path }` になる（`path` は `saved[].path` の項目名で、pdf-reader-mcp の引数名ではない）。
 
-例: `comparison`・`related`・`unknown`（取得に失敗）の 3 件を `save: true` で呼ぶと、`next_actions` の `action` は `pdf-reader-mcp:extract_tables`・`pdf-reader-mcp:read_text`・`pdf-reader-mcp:read_url`・`read_pdf` の 4 件になる。
+例: `comparison`・`related`・`unknown`（取得に失敗）の 3 件を `save: true` で呼ぶと、`next_actions` の `action` は `pdf-reader-mcp:extract_tables`・`pdf-reader-mcp:read_text`・`pdf-reader-mcp:read_url`・`read_pdf` の 4 件になり、`example` は順に `{ filePath: "<comparison の saved[].path>" }`・`{ filePath: "<related の saved[].path>" }`・`{ url: "<unknown の URL>", pages: "1" }`・`{ url: "<comparison の URL>", path: "<comparison の saved[].path>" }` になる（v0.28.0 では、1 件目と 2 件目の `example` は `{ file_path: … }` だった）。
 
 ### SPEC-NTA-INSPECT-PDF-META-013 保存済みの PDF は取りに行かない
 
@@ -176,7 +178,9 @@ DB に入っている PDF に `kind` が無い（v0.6.0 期に投入した文書
 
 ### SPEC-NTA-INSPECT-PDF-META-014 保存した `unknown` の PDF の next_actions は、先に中身を確かめる形にする
 
-保存に成功した PDF のうち `read_strategy` が `sample`（`kind` が `unknown`）のものは、`next_actions` の 1 件の `action` を `pdf-reader-mcp:summarize` にし、`example` を `{ file_path: <saved[].path> }` にする。SPEC-NTA-INSPECT-PDF-META-012 の `tables` / `text` と並ぶ 3 つ目の場合である。
+保存に成功した PDF のうち `read_strategy` が `sample`（`kind` が `unknown`）のものは、`next_actions` の 1 件の `action` を `pdf-reader-mcp:summarize` にし、`example` を `{ filePath: <saved[].path> }` にする。SPEC-NTA-INSPECT-PDF-META-012 の `tables` / `text` と並ぶ 3 つ目の場合である。
+
+例: `unknown` の PDF 1 件だけの文書を `save: true` で呼び、保存に成功すると、`next_actions[0]` は `action: "pdf-reader-mcp:summarize"`・`example: { filePath: "<saved[0].path>" }` になる（v0.28.0 では `example: { file_path: … }` だった）。
 
 ### SPEC-NTA-INSPECT-PDF-META-015 取得の応答が PDF でない、大きすぎる、取得できないときも saved[] に error 付きで残す
 

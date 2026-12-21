@@ -9,7 +9,7 @@ targets: [nta_inspect_pdf_meta]
 
 - 対象: `nta_inspect_pdf_meta` の `specs/current/nta_inspect_pdf_meta/spec.md`
 - 実装の変更の補足: 下の「実装の変更」
-- 状態: 草案（承認待ち）
+- 状態: 取り込み済み（v0.28.1）
 - 起こした日: 2026-12-21（JST）
 - 起こした役: Spec Steward
 - 対象 Issue: なし（起票するかは下の「人が判断すること」5）
