@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - 版を上げる `npm version <patch|minor|major>` で、`server.json`（MCP レジストリに登録する版。`version` と `packages[].version`）と `.claude-plugin/plugin.json` の `version` も同じ版にし、同じコミットに入れるようにしました（`package.json` の `version` スクリプトから `scripts/sync-version.mjs` を呼ぶ）。0.28.0 では `server.json` だけが 0.27.1 のまま残り、`mcp-publisher publish` が重複した版として断られていました。CI の lint ジョブでは `node scripts/sync-version.mjs --check` で 3 つのファイルの版がそろっているかを確かめます。npm で配布する中身（`dist/`）は変わりません
 
+### Fixed
+
+- `nta_inspect_pdf_meta` の `next_actions[].example` を、pdf-reader-mcp 0.39.0 以降の引数名にしました（SPEC-NTA-INSPECT-PDF-META-009・012・014）。保存した PDF は `{ filePath }`（0.28.0 までは `{ file_path }`）、保存していない新旧対照表は `{ url, splitColumns: 2 }`（0.28.0 までは `{ url, split_columns: 2 }`）です。pdf-reader-mcp は 0.41.0 から古い名前の呼び出しを `INVALID_ARGUMENT` で断るため、0.28.0 までの例をそのまま渡すと 1 回目が必ず失敗していました
+  - pdf-reader-mcp 0.38.0 以前は新しい名前を受け付けません。pdf-reader-mcp を 0.39.0 以降にしてください
+  - `reason` の文、`nta_get_*` の Markdown の「添付 PDF」節の先頭の案内、tools/list の `nta_inspect_pdf_meta` の説明も新しい名前にしました。tools/list の説明には、保存した `unknown` の PDF に返す `summarize` も書き足しました
+
+### 互換性
+
+| 場面 | 0.28.0 | 0.28.1 |
+| --- | --- | --- |
+| 保存していない新旧対照表の `next_actions[].example` | `{ url, split_columns: 2 }` | `{ url, splitColumns: 2 }` |
+| 保存した PDF の `next_actions[].example` | `{ file_path: <path> }` | `{ filePath: <path> }` |
+| pdf-reader-mcp 0.41.0 以降にそのまま渡したとき | `INVALID_ARGUMENT`（`RENAMED_ARGUMENT`） | 通る |
+| pdf-reader-mcp 0.38.0 以前にそのまま渡したとき | 通る | 断られる（`filePath`・`splitColumns` を知らない） |
+
 ## [0.28.0] - 2026-12-15
 
 閉じる Issue: #167

@@ -218,7 +218,7 @@ v0.19.0（#36）で応答を 3 層に分けた。houki-nta-mcp は PDF の本文
 | 層 | フィールド | 役目 |
 |---|---|---|
 | 事実 | `attachedPdfs[].kind` / `read_strategy` / `layout_note` | 道具の名前を使わずに読み方を書く。どの PDF 読み取りツールでも使える |
-| 入手 | `save: true` → `saved[]`（`url` / `path` / `bytes` / `cached` / `error?`） | URL を直接読めない読み手（Claude Code の Read、手元の PDF ツール）と、pdf-reader-mcp の `extract_tables` / `read_text`（`file_path` しか受け取らない）のためにファイルを置く |
+| 入手 | `save: true` → `saved[]`（`url` / `path` / `bytes` / `cached` / `error?`） | URL を直接読めない読み手（Claude Code の Read、手元の PDF ツール）と、pdf-reader-mcp の `extract_tables` / `read_text`（ローカルファイルのパス `filePath` しか受け取らない）のためにファイルを置く |
 | 呼び出し例 | `next_actions[]` | pdf-reader-mcp を第一候補にした具体的な引数。最後に汎用の `read_pdf` を置く |
 
 ```typescript
@@ -259,7 +259,7 @@ v0.19.0（#36）で応答を 3 層に分けた。houki-nta-mcp は PDF の本文
     { "url": "https://.../b.pdf", "path": null, "bytes": null, "cached": false, "error": "HTTP 404" }
   ],
   "next_actions": [
-    { "action": "pdf-reader-mcp:extract_tables", "reason": "新旧対照表を表として取る。…", "example": { "file_path": "/Users/me/.cache/houki-nta-mcp/files/kaisei/0026003-067/a.pdf" } },
+    { "action": "pdf-reader-mcp:extract_tables", "reason": "新旧対照表を表として取る。…", "example": { "filePath": "/Users/me/.cache/houki-nta-mcp/files/kaisei/0026003-067/a.pdf" } },
     { "action": "pdf-reader-mcp:read_url", "reason": "別紙・別表を URL のまま本文として読む。…", "example": { "url": "https://.../b.pdf" } },
     { "action": "read_pdf", "reason": "pdf-reader-mcp が無いときは、使っている PDF 読み取りツールに url（save: true で保存したときは path）を渡す。…", "example": { "url": "https://.../a.pdf", "path": "/Users/me/.cache/houki-nta-mcp/files/kaisei/0026003-067/a.pdf" } }
   ],
@@ -274,10 +274,10 @@ kind 別の既定:
 
 | kind | `read_strategy` | 保存済みのとき | 未保存のとき |
 |---|---|---|---|
-| comparison | tables | `extract_tables { file_path }` | `read_url { url, split_columns: 2 }` |
-| attachment | tables | `extract_tables { file_path }` | `read_url { url }` |
-| qa-pdf / related / notice | text | `read_text { file_path }` | `read_url { url }` |
-| unknown | sample | `summarize { file_path }` | `read_url { url, pages: "1" }` |
+| comparison | tables | `extract_tables { filePath }` | `read_url { url, splitColumns: 2 }` |
+| attachment | tables | `extract_tables { filePath }` | `read_url { url }` |
+| qa-pdf / related / notice | text | `read_text { filePath }` | `read_url { url }` |
+| unknown | sample | `summarize { filePath }` | `read_url { url, pages: "1" }` |
 
 新旧対照表の中身（どこが変わったか）を取り出すのは、表を読んだ後の LLM の仕事で、houki-research-skill の手順に置く（左右どちらが改正後か、「（同左）」「（省略）」「（新設）」「（削除）」の扱い、下線部だけを差分として拾う）。nta が構造化した差分を返す案（issue #36 の選択肢 2）は、pdf-reader-mcp の `extract_tables` を実際の改正通達 PDF に当ててから判断する。
 

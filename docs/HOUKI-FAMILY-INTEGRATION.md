@@ -177,6 +177,8 @@ sqlite3 "$HOME/.cache/houki-nta-mcp/cache.db" \
 
 `pdf-reader-mcp` は **bulk DL 不要**。`npx` 起動だけで `read_text` / `extract_tables` / `inspect_*` が利用可能です。**v0.3.0 以降** で `extract_tables` (Tagged PDF Table → Markdown) が利用できます。
 
+houki-nta-mcp v0.28.1 以降の `nta_inspect_pdf_meta` が返す呼び出し例（`next_actions[].example`）は、pdf-reader-mcp **v0.39.0 以降** の引数名（`filePath`・`splitColumns` などの camelCase）で書いています。pdf-reader-mcp v0.38.0 以前は新しい名前を受け付けず、v0.41.0 以降は古い名前（`file_path`・`split_columns`）を `INVALID_ARGUMENT` で断ります。pdf-reader-mcp は v0.39.0 以降を使ってください。
+
 ### 3.7 動作確認
 
 Claude に以下のように指示して、各 MCP が応答することを確認してください。
@@ -253,7 +255,7 @@ sequenceDiagram
     N-->>C: attachedPdfs（read_strategy: tables）+ saved[].path + next_actions
 
     Note over C: ④ 新旧対照表 PDF を表として抽出（next_actions[0] の example をそのまま渡す）
-    C->>P: extract_tables({ file_path: saved[0].path })
+    C->>P: extract_tables({ filePath: saved[0].path })
     P-->>C: | 改正後 | 改正前 |<br/>| 第 16 項 | 第 15 項 |...
 
     Note over C: ⑤ 統合
@@ -263,7 +265,7 @@ sequenceDiagram
 **ポイント**:
 
 - houki-nta-mcp v0.7.2 + pdf-reader-mcp v0.3.0 の組み合わせで、**新旧対照表 PDF の改正前/改正後カラムが自動で分離**される (それ以前は LLM が左右を判別できなかった)
-- `nta_inspect_pdf_meta` を `save: true` で呼ぶと、`next_actions[0]` に `extract_tables { file_path }` がそのまま渡せる形で入る（v0.19.0）。`extract_tables` は `file_path` しか受け取らないので、URL のままでは表として取れない
+- `nta_inspect_pdf_meta` を `save: true` で呼ぶと、`next_actions[0]` に `extract_tables { filePath }` がそのまま渡せる形で入る（v0.19.0。引数名は v0.28.1 から pdf-reader-mcp 0.39.0 以降の `filePath`）。`extract_tables` はローカルファイルのパス `filePath` しか受け取らないので、URL のままでは表として取れない
 - pdf-reader-mcp が無い環境でも、`attachedPdfs[].read_strategy` / `layout_note` と `saved[].path` があれば、他の PDF 読み取りツールで同じ読み方ができる
 
 ### 4.3 改正リサーチ — 「2025 年の消費税法基本通達の改正点を整理して」
@@ -273,7 +275,7 @@ sequenceDiagram
 
 1. **houki-nta-mcp** `nta_search_kaisei_tsutatsu({ keyword: "消費税", taxonomy: "shohi", hasPdf: true })` で 2025 年の改正通達を一覧
 2. ヒットした各 docId に対して **houki-nta-mcp** `nta_inspect_pdf_meta({ ..., kind: "comparison", save: true })` で新旧対照表を保存し、`saved[].path` を得る
-3. **pdf-reader-mcp** `extract_tables({ file_path: saved[].path })` で新旧対照表を構造化抽出（`next_actions[0].example` がその引数）
+3. **pdf-reader-mcp** `extract_tables({ filePath: saved[].path })` で新旧対照表を構造化抽出（`next_actions[0].example` がその引数）
 4. **houki-egov-mcp** で改正対象条文の現行版を引いて、通達と齟齬がないか確認
 5. Claude が「条文ごとの改正前 / 改正後 + 通達該当箇所」のテーブルを統合
 
@@ -342,7 +344,7 @@ LLM が回答する際は **これらのフィールドを引用し、「最終�
 
 **原因**: pdf-reader-mcp v0.2.x で `read_text` を使っている (Y-coordinate ベースで 2 カラムが連結する)
 
-**対処**: pdf-reader-mcp を **v0.3.0 以降** に更新し、`extract_tables` を使う。`extract_tables` はローカルファイルしか読まないので、houki-nta-mcp v0.19.0 以降の `nta_inspect_pdf_meta` を `save: true` で呼び、`saved[].path` を渡す（`next_actions[0].example` がその形）。URL のまま読むしかないときは `read_url` に `split_columns: 2` を付ける。
+**対処**: pdf-reader-mcp を **v0.3.0 以降** に更新し、`extract_tables` を使う。`extract_tables` はローカルファイルしか読まないので、houki-nta-mcp v0.19.0 以降の `nta_inspect_pdf_meta` を `save: true` で呼び、`saved[].path` を渡す（`next_actions[0].example` がその形）。URL のまま読むしかないときは `read_url` に `splitColumns: 2` を付ける。
 
 ### 6.4 「新旧対応表」と書かれた PDF が `comparison` ではなく `related` に分類されている
 

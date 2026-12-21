@@ -2,7 +2,7 @@
  * PDF Files — 添付 PDF をサーバー側のキャッシュに保存し、絶対パスを返す（#36、v0.19.0）。
  *
  * houki-nta-mcp は PDF の本文を読まない。pdf-reader-mcp の `extract_tables` / `read_text` /
- * `summarize` はローカルファイルのパス（`file_path`）しか受け取らず、`read_url` は読んだ
+ * `summarize` はローカルファイルのパス（`filePath`。pdf-reader-mcp 0.39.0 以降の引数名）しか受け取らず、`read_url` は読んだ
  * バイト列を保存しない。そのため「URL のまま読む」以外の経路には、どこかがファイルを置く
  * 必要がある。houki-egov-mcp の `get_attachment` の `save: true` と同じ形で、この責務だけを持つ。
  *

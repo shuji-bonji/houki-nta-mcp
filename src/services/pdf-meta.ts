@@ -227,7 +227,7 @@ export type SavedPathByUrl = ReadonlyMap<string, string>;
  *  - 含まれる kind ごとに 1 件（同 kind 内は先頭の PDF）。順序は KIND_PRIORITY（comparison が先頭）
  *  - pdf-reader-mcp を第一候補として、`action` は houki-egov-mcp と同じ `pdf-reader-mcp:<tool>` の書式
  *  - `example` は引数だけ（`mcp` / `tool` は入れない）
- *  - 保存済みパスがあれば `file_path` を使う経路（extract_tables / read_text / summarize）、
+ *  - 保存済みパスがあれば `filePath`（pdf-reader-mcp 0.39.0 以降の引数名）を使う経路（extract_tables / read_text / summarize）、
  *    無ければ `read_url` の経路（URL のまま読む。表として取る経路にはならない）
  *  - 最後に、pdf-reader-mcp が無い環境向けの汎用の 1 件（`read_pdf`）を置く。読み手は固定しない
  */
@@ -270,21 +270,21 @@ function pdfReaderAction(kind: PdfKind, url: string, savedPath: string | undefin
     if (strategy === 'tables') {
       return {
         action: 'pdf-reader-mcp:extract_tables',
-        reason: `${label}を表として取る。タグ付き PDF なら行と列がそのまま返る。表が 0 件（タグ無し）なら read_text に split_columns: 2 を付けて同じ file_path を読む`,
-        example: { file_path: savedPath },
+        reason: `${label}を表として取る。タグ付き PDF なら行と列がそのまま返る。表が 0 件（タグ無し）なら read_text に splitColumns: 2 を付けて同じ filePath を読む`,
+        example: { filePath: savedPath },
       };
     }
     if (strategy === 'text') {
       return {
         action: 'pdf-reader-mcp:read_text',
         reason: `${label}を本文として読む。長いときは pages で範囲を切る`,
-        example: { file_path: savedPath },
+        example: { filePath: savedPath },
       };
     }
     return {
       action: 'pdf-reader-mcp:summarize',
       reason: `${label}。ページ数・タグの有無・文字が取れるかを見てから、extract_tables か read_text を選ぶ`,
-      example: { file_path: savedPath },
+      example: { filePath: savedPath },
     };
   }
 
@@ -293,9 +293,9 @@ function pdfReaderAction(kind: PdfKind, url: string, savedPath: string | undefin
     return {
       action: 'pdf-reader-mcp:read_url',
       reason: `${label}を URL のまま本文として読む。${
-        isComparison ? '左右の列が混ざらないよう split_columns: 2 を付ける。' : ''
+        isComparison ? '左右の列が混ざらないよう splitColumns: 2 を付ける。' : ''
       }表として取るには、この tool を save: true で呼び直して saved[].path を extract_tables に渡す`,
-      example: isComparison ? { url, split_columns: 2 } : { url },
+      example: isComparison ? { url, splitColumns: 2 } : { url },
     };
   }
   if (strategy === 'text') {
@@ -405,7 +405,7 @@ export function renderAttachedPdfsMarkdown(pdfs: ReadonlyArray<AttachedPdfLike>)
   lines.push(`## 添付 PDF (${pdfs.length} 件)`);
   lines.push('');
   lines.push(
-    '> houki-nta-mcp は PDF の本文を読みません。URL のまま読むなら pdf-reader-mcp の `read_url`（新旧対照表は `split_columns: 2`）、表として取るなら `nta_inspect_pdf_meta` を `save: true` で呼び、`saved[].path` を `extract_tables` に渡してください。他の PDF 読み取りツールでも、url か path を渡せば同じように読めます。'
+    '> houki-nta-mcp は PDF の本文を読みません。URL のまま読むなら pdf-reader-mcp の `read_url`（新旧対照表は `splitColumns: 2`）、表として取るなら `nta_inspect_pdf_meta` を `save: true` で呼び、`saved[].path` を `extract_tables` に渡してください。他の PDF 読み取りツールでも、url か path を渡せば同じように読めます。'
   );
   lines.push('');
   lines.push('| 種別 | タイトル | サイズ | 読み方 | URL |');
