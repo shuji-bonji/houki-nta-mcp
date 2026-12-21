@@ -7,7 +7,7 @@ pr: 63
 
 - 版: current
 - 起こした元: v0.21.0 の `src/tools/handlers.ts`（`handleNtaInspectPdfMeta`）、`src/tools/definitions.ts`、`src/tools/tool-args.ts`、`src/services/pdf-meta.ts`、`src/services/pdf-files.ts`、`src/constants.ts`、`src/tools/handlers.test.ts`
-- 関連する Issue: houki-nta-mcp #36（読み方の事実と `save: true`）、#44（改正通達の「別紙 N」を新旧対照表として扱う）、#1（docType 別の `legal_status`）、#138（DB の場所の見え方。0.25.0）、#144（DB を開けないときの応答。0.26.0）
+- 関連する Issue: houki-nta-mcp #36（読み方の事実と `save: true`）、#44（改正通達の「別紙 N」を新旧対照表として扱う）、#1（docType 別の `legal_status`）、#138（DB の場所の見え方。0.25.0）、#144（DB を開けないときの応答。0.26.0）、#172（next_actions に PDF ごとの呼び出し例を入れる）
 
 この文書は「このツールは何をするか」を書きます。どう実装しているか（関数名・テーブル名）は書きません。
 
@@ -57,7 +57,7 @@ flowchart TD
   Q -- はい --> T
   O --> T
   R --> T
-  M -- いいえ --> T["kind ごとの呼び出し例と read_pdf の 1 件を next_actions に付ける（009）。保存できた PDF は filePath を渡す形にする（012）。保存した unknown の PDF は先に中身を確かめる形にする（014）"]
+  M -- いいえ --> T["PDF ごとの呼び出し例と read_pdf の 1 件を next_actions に付ける（009）。保存できた PDF は filePath を渡す形にする（012）。保存した unknown の PDF は先に中身を確かめる形にする（014）"]
   T --> U["kind の順の attachedPdfs・docType ごとの legal_status（016）などの応答（002）と、save: true のときは saved[]（010）を返す"]
 ```
 
@@ -131,12 +131,12 @@ DB に入っている PDF に `kind` が無い（v0.6.0 期に投入した文書
 
 `docType` が `kaisei`、`kind` が `comparison` で該当が 0 件、かつその文書に `attachment` の PDF があるときは、SPEC-NTA-INSPECT-PDF-META-007 の `note` に続けて `改正通達（kaisei）の別紙は新旧対照表本体のことが多いので、kind="attachment" の別紙も読んでください` と書く。
 
-### SPEC-NTA-INSPECT-PDF-META-009 next_actions に kind ごとの呼び出し例と汎用の 1 件を付ける
+### SPEC-NTA-INSPECT-PDF-META-009 next_actions に PDF ごとの呼び出し例と汎用の 1 件を付ける
 
 `attachedPdfs` が 1 件以上あるとき、`next_actions` を付ける。内容は次のとおり。
 
-- 応答に含まれる `kind` ごとに 1 件（同じ `kind` の中では先頭の PDF を使う）。順は SPEC-NTA-INSPECT-PDF-META-002 の `kind` の順
-- 最後に汎用の 1 件。`action` は `read_pdf`。`example` は先頭の PDF の `url`（保存済みならそれに `path` を加える）。pdf-reader-mcp が無い環境で、使っている PDF 読み取りツールに渡すためのもの
+- `attachedPdfs` の PDF ごとに 1 件。順は `attachedPdfs` と同じ（SPEC-NTA-INSPECT-PDF-META-002 の `kind` の順、同じ `kind` の中では DB に入っている順）。同じ `kind` の PDF が複数あっても、それぞれに 1 件を置く
+- 最後に汎用の 1 件。`action` は `read_pdf`。`example` は先頭の PDF の `url`（保存済みならそれに `path` を加える）。pdf-reader-mcp が無い環境で、使っている PDF 読み取りツールに渡すためのもの。`attachedPdfs` が 2 件以上あるときは、`reason` に、ほかの PDF も `attachedPdfs[].url`（保存済みなら `saved[].path`）に差し替えて同じように読むことを書く
 - `example` は引数だけを持つ（`mcp` / `tool` は入れない）
 
 保存していない PDF（`save` を渡さないか、保存に失敗した）の 1 件は、`action` が `pdf-reader-mcp:read_url` で、`example` は次のとおり。
@@ -149,6 +149,8 @@ DB に入っている PDF に `kind` が無い（v0.6.0 期に投入した文書
 | `sample`                 | `{ url, pages: "1" }`       |
 
 例: 「新旧対照表」と「別紙1 計算明細書」のある改正通達を `save` 無しで呼ぶと、`next_actions` の `action` は `pdf-reader-mcp:read_url`・`pdf-reader-mcp:read_url`・`read_pdf` の 3 件で、`example` は順に `{ url: "…/a.pdf", splitColumns: 2 }`・`{ url: "…/b.pdf" }`・`{ url: "…/a.pdf" }` になる（v0.28.0 では、1 件目の `example` は `{ url: "…/a.pdf", split_columns: 2 }` だった）。
+
+例: 「別紙1」「別紙2」「別紙3」（3 件とも SPEC-NTA-INSPECT-PDF-META-004 で `comparison`）のある改正通達を `save` 無しで呼ぶと、`next_actions` の `action` は `pdf-reader-mcp:read_url` が 3 件と `read_pdf` の 4 件で、`example` は順に `{ url: "…/01.pdf", splitColumns: 2 }`・`{ url: "…/02.pdf", splitColumns: 2 }`・`{ url: "…/03.pdf", splitColumns: 2 }`・`{ url: "…/01.pdf" }` になる（v0.28.1 までは、`kind` ごとに先頭の PDF だけを使い、`pdf-reader-mcp:read_url`（01.pdf）と `read_pdf` の 2 件だった）。`save: true` で 3 件とも保存できたときは、`pdf-reader-mcp:extract_tables` が 3 件（`example` は順に 01.pdf・02.pdf・03.pdf の `{ filePath: <saved[].path> }`）と `read_pdf` の 4 件になる。
 
 `example` の引数名は pdf-reader-mcp 0.39.0 以降のもの（camelCase）である。pdf-reader-mcp は 0.41.0 から 0.38.0 までの名前（`split_columns` など）を含む呼び出しを `INVALID_ARGUMENT` で断る。
 
