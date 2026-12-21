@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.29.0] - 2026-12-22
+
+閉じる Issue: #172
+
+### Changed
+
+- `nta_inspect_pdf_meta` の `next_actions` に、添付 PDF ごとの呼び出し例を入れるようにしました（#172、SPEC-NTA-INSPECT-PDF-META-009）。0.28.1 までは `kind` ごとに先頭の PDF の 1 件だけで、改正通達の別紙 1〜3 のように同じ種別の PDF が複数あると、別紙 2 以降の呼び出し例がありませんでした。順は `attachedPdfs` と同じです
+  - 汎用の `read_pdf` は今までどおり最後の 1 件で、`example` は先頭の PDF のままです。PDF が 2 件以上あるときは、ほかの PDF の URL（保存済みならパス）に差し替えて読むよう `reason` に書きます
+  - 件数に上限は設けていません
+
+### 互換性
+
+| 場面 | 0.28.1 | 0.29.0 |
+| --- | --- | --- |
+| 同じ `kind` の PDF が複数ある文書の `next_actions` | `kind` ごとに先頭の PDF の 1 件 | PDF ごとに 1 件 |
+| `next_actions` の件数 | 含まれる `kind` の数 + 1 | `attachedPdfs` の件数 + 1 |
+| `kind` の違う PDF が 1 件ずつの文書 | — | 変わりません |
+
 ## [0.28.1] - 2026-12-21
 
 ### Changed

@@ -219,7 +219,7 @@ v0.19.0（#36）で応答を 3 層に分けた。houki-nta-mcp は PDF の本文
 |---|---|---|
 | 事実 | `attachedPdfs[].kind` / `read_strategy` / `layout_note` | 道具の名前を使わずに読み方を書く。どの PDF 読み取りツールでも使える |
 | 入手 | `save: true` → `saved[]`（`url` / `path` / `bytes` / `cached` / `error?`） | URL を直接読めない読み手（Claude Code の Read、手元の PDF ツール）と、pdf-reader-mcp の `extract_tables` / `read_text`（ローカルファイルのパス `filePath` しか受け取らない）のためにファイルを置く |
-| 呼び出し例 | `next_actions[]` | pdf-reader-mcp を第一候補にした具体的な引数。最後に汎用の `read_pdf` を置く |
+| 呼び出し例 | `next_actions[]` | pdf-reader-mcp を第一候補にした具体的な引数。`attachedPdfs` の PDF ごとに 1 件（v0.29.0、#172。v0.28.1 までは `kind` ごとに先頭の PDF の 1 件）。最後に汎用の `read_pdf` を置く |
 
 ```typescript
 // schema 概念
@@ -261,7 +261,7 @@ v0.19.0（#36）で応答を 3 層に分けた。houki-nta-mcp は PDF の本文
   "next_actions": [
     { "action": "pdf-reader-mcp:extract_tables", "reason": "新旧対照表を表として取る。…", "example": { "filePath": "/Users/me/.cache/houki-nta-mcp/files/kaisei/0026003-067/a.pdf" } },
     { "action": "pdf-reader-mcp:read_url", "reason": "別紙・別表を URL のまま本文として読む。…", "example": { "url": "https://.../b.pdf" } },
-    { "action": "read_pdf", "reason": "pdf-reader-mcp が無いときは、使っている PDF 読み取りツールに url（save: true で保存したときは path）を渡す。…", "example": { "url": "https://.../a.pdf", "path": "/Users/me/.cache/houki-nta-mcp/files/kaisei/0026003-067/a.pdf" } }
+    { "action": "read_pdf", "reason": "pdf-reader-mcp が無いときは、使っている PDF 読み取りツールに url（save: true で保存したときは path）を渡す。…。ほかの PDF も、url を attachedPdfs[].url（保存済みなら path を saved[].path）に差し替えて同じように読む（PDF は全部で 2 件）", "example": { "url": "https://.../a.pdf", "path": "/Users/me/.cache/houki-nta-mcp/files/kaisei/0026003-067/a.pdf" } }
   ],
   "note": "1 件の PDF を保存できませんでした（saved[].error を参照）。その PDF は URL のまま読んでください",
   "legal_status": { "...": "..." }

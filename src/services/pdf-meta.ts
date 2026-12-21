@@ -224,12 +224,14 @@ export type SavedPathByUrl = ReadonlyMap<string, string>;
  * 添付 PDF 群から `next_actions` を生成する（#36、v0.19.0）。
  *
  * 方針:
- *  - 含まれる kind ごとに 1 件（同 kind 内は先頭の PDF）。順序は KIND_PRIORITY（comparison が先頭）
+ *  - 添付 PDF ごとに 1 件（#172、v0.29.0。同じ kind の PDF が複数あってもそれぞれに置く）。
+ *    順序は attachedPdfs と同じ KIND_PRIORITY（comparison が先頭）、同じ kind の中は入力の順
  *  - pdf-reader-mcp を第一候補として、`action` は houki-egov-mcp と同じ `pdf-reader-mcp:<tool>` の書式
  *  - `example` は引数だけ（`mcp` / `tool` は入れない）
  *  - 保存済みパスがあれば `filePath`（pdf-reader-mcp 0.39.0 以降の引数名）を使う経路（extract_tables / read_text / summarize）、
  *    無ければ `read_url` の経路（URL のまま読む。表として取る経路にはならない）
- *  - 最後に、pdf-reader-mcp が無い環境向けの汎用の 1 件（`read_pdf`）を置く。読み手は固定しない
+ *  - 最後に、pdf-reader-mcp が無い環境向けの汎用の 1 件（`read_pdf`）を置く。読み手は固定しない。
+ *    PDF が 2 件以上なら、ほかの PDF に差し替えて読むことを `reason` に書く
  */
 export function buildPdfNextActions(
   pdfs: ReadonlyArray<AttachedPdfLike>,
@@ -237,25 +239,25 @@ export function buildPdfNextActions(
 ): NextAction[] {
   if (pdfs.length === 0) return [];
 
-  const seenByKind = new Map<PdfKind, AttachedPdfLike>();
-  for (const pdf of pdfs) {
-    const kind = pdf.kind ?? extractPdfKind(pdf.title);
-    if (!seenByKind.has(kind)) seenByKind.set(kind, pdf);
-  }
-  const representatives = Array.from(seenByKind.entries()).sort(
-    ([a], [b]) => KIND_PRIORITY[a] - KIND_PRIORITY[b]
-  );
+  // 順は attachedPdfs と同じ（kind 優先度順、同じ kind の中は入力の順）。呼び出し側が並べ済みでも、
+  // 安定ソートなので順は変わらない
+  const ordered = pdfs
+    .map((pdf, idx) => ({ pdf, kind: pdf.kind ?? extractPdfKind(pdf.title), idx }))
+    .sort((a, b) => KIND_PRIORITY[a.kind] - KIND_PRIORITY[b.kind] || a.idx - b.idx);
 
-  const actions: NextAction[] = representatives.map(([kind, pdf]) =>
+  const actions: NextAction[] = ordered.map(({ pdf, kind }) =>
     pdfReaderAction(kind, pdf.url, savedPathByUrl.get(pdf.url))
   );
 
-  const first = representatives[0][1];
+  const first = ordered[0].pdf;
   const firstPath = savedPathByUrl.get(first.url);
+  const othersNote =
+    ordered.length >= 2
+      ? `。ほかの PDF も、url を attachedPdfs[].url（保存済みなら path を saved[].path）に差し替えて同じように読む（PDF は全部で ${ordered.length} 件）`
+      : '';
   actions.push({
     action: 'read_pdf',
-    reason:
-      'pdf-reader-mcp が無いときは、使っている PDF 読み取りツールに url（save: true で保存したときは path）を渡す。読み方は attachedPdfs[].read_strategy と layout_note のとおり',
+    reason: `pdf-reader-mcp が無いときは、使っている PDF 読み取りツールに url（save: true で保存したときは path）を渡す。読み方は attachedPdfs[].read_strategy と layout_note のとおり${othersNote}`,
     example: firstPath ? { url: first.url, path: firstPath } : { url: first.url },
   });
   return actions;

@@ -153,6 +153,7 @@ npx 版 `@shuji-bonji/houki-nta-mcp` v0.7.1 と `@shuji-bonji/pdf-reader-mcp` �
   - 対策案: `nta_inspect_pdf_meta` の応答時に `extractPdfKind(title)` を動的に呼んで補完するか、bulk-DL の再実行を促す。
 - **A2**: `reader_hints.examples` が「unknown 1 件」しか出していない。
   - 期待: 含まれる kind ごとに 1 件ずつ example を出す（少なくとも `comparison` と `attachment` は別行）。
+  - 注記（v0.29.0、#172）: 上の期待は 2026-05 時点の記録です。v0.29.0 から `next_actions` は `attachedPdfs` の PDF ごとに 1 件を返します（SPEC-NTA-INSPECT-PDF-META-009）。同じ kind の PDF が複数あっても、それぞれに 1 件を置きます。
 - **A3**: PDF タイトルパターン「【参考】... 新旧対応表」は **`comparison`** に分類されるべきだが、実装の優先順位と検証要。
   - `extractPdfKind` の正規表現 `/新旧対照表|対比表/` には `新旧対応表` (対 → 対照) のゆらぎがマッチしないように見える。
   - PDF A の正式タイトルは「新旧対応表」(国税庁の表記)。`/新旧対(照|応)表|対比表/` への拡張を検討。
