@@ -15,7 +15,7 @@ targets: [nta_inspect_pdf_meta]
 - 対象 Issue: houki-nta-mcp #172
 - 出発点: 2026-12-21 22:40 JST の試用（houki-nta-mcp 0.28.1 / pdf-reader-mcp 0.46.0）。改正通達 240401 の別紙 1〜3 のうち、`next_actions` が指したのは別紙 1（01.pdf）だけだった
 - 差分の書き方: 見出しの単位（MODIFIED 009）。ID の無い節（「処理の流れ」の図の 1 か所、「関連する Issue」）は、差分の spec.md の冒頭の指示どおりに書き換える
-- 前提: main の `ec5094d`（版 0.28.1）から切った。`specs/changes/` には `20261215-canary-cdn-blocked/`（0.28.0）と `20261221-pdf-reader-camelcase-args/`（0.28.1）が取り込まれないまま残っている。この差分の 009 は後者の 009 を元に書いた
+- 前提: main の `ec5094d`（版 0.28.1）の上に、取り込みのブランチ `docs/20261221-publish-v0.28.0-v0.28.1-specs`（`20261215-canary-cdn-blocked` を v0.28.0、`20261221-pdf-reader-camelcase-args` を v0.28.1 として取り込んだもの）を置き、その上から切った。同じ 009 を書き換える差分が `specs/changes/` に 2 つあると `spec-ids check` が採番の衝突として止めるため、先に取り込んだ。取り込みの PR を先にマージする
 - 版: 0.29.0 の案（下の「人が判断すること」3）
 
 ## なぜ変えるか
@@ -115,7 +115,6 @@ README の「添付 PDF の読み方を返し、読み手は固定しない」�
 
 ## 取り込みのとき（Publisher）
 
-- 先に `20261215-canary-cdn-blocked/`（v0.28.0）と `20261221-pdf-reader-camelcase-args/`（v0.28.1）を取り込む。この差分の 009 は、`20261221-pdf-reader-camelcase-args` の 009 を置き換えた後の current に当てる（同じ 009 を書き換えるので、順を逆にすると引数名が古いまま残る）
 - MODIFIED の 009 を、`specs/current/nta_inspect_pdf_meta/spec.md` の同じ ID の節と丸ごと置き換える。差分の spec.md の冒頭の指示どおりに、「処理の流れ」の図の 1 か所と「関連する Issue」を書き換える
 - current の spec.md の front matter と本文には、この差分の承認を書き足さない（AGENTS.md の「承認の記録」）
 - この差分のフォルダーを `specs/releases/v0.29.0/20261221-next-actions-per-pdf/` へ移し（`git mv`）、この proposal.md の「状態」を「取り込み済み（v0.29.0）」にする
@@ -132,7 +131,7 @@ README の「添付 PDF の読み方を返し、読み手は固定しない」�
 
 | 何を | 結果 | いつ・どうやって | 使った仕様 ID |
 | --- | --- | --- | --- |
-| 起点 | main `ec5094d`（0.28.1） | 2026-12-21 JST、GitHub から clone | — |
+| 起点 | main `ec5094d`（0.28.1）と、その上の取り込みのブランチ | 2026-12-21 JST、GitHub から clone。取り込みの後に `npx spec-ids check` が通ることを確かめた | — |
 | 今の代表の選び方 | `buildPdfNextActions` が `kind` ごとに最初の PDF だけを `seenByKind` に入れる | 同上、`src/services/pdf-meta.ts` | 009 |
 | 呼び出し側 | `handleNtaInspectPdfMeta` が `kind` で絞った後の PDF（`filtered`）を渡す。`buildPdfNextActions` を使うのはここだけ | 同上、`src/tools/handlers.ts`、`grep -rn buildPdfNextActions src` | 006・009 |
 | 試用の結果 | Issue #172 の表のとおり | 2026-12-21 22:40 JST、houki-nta-mcp 0.28.1 / pdf-reader-mcp 0.46.0 | 009 |
