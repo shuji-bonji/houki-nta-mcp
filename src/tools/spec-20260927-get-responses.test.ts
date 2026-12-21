@@ -1164,7 +1164,7 @@ describe('nta_inspect_pdf_meta', () => {
     filesDir = join(dir, 'files');
   });
 
-  it('SPEC-NTA-INSPECT-PDF-META-014 保存した unknown の PDF の next_actions は pdf-reader-mcp:summarize と { file_path }', async () => {
+  it('SPEC-NTA-INSPECT-PDF-META-014 保存した unknown の PDF の next_actions は pdf-reader-mcp:summarize と { filePath }', async () => {
     seedDocuments(dbPath, [
       {
         docType: 'kaisei',
@@ -1190,7 +1190,7 @@ describe('nta_inspect_pdf_meta', () => {
     expect(saved?.path).toBe(resolve(filesDir, 'kaisei', 'unk-001', 'unk.pdf'));
     const first = r.next_actions?.[0];
     expect(first?.action).toBe('pdf-reader-mcp:summarize');
-    expect(first?.example).toEqual({ file_path: saved?.path });
+    expect(first?.example).toEqual({ filePath: saved?.path });
     expect(r.next_actions?.map((a) => a.action)).toEqual(['pdf-reader-mcp:summarize', 'read_pdf']);
   });
 

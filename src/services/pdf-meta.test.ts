@@ -283,7 +283,7 @@ describe('buildPdfNextActions (v0.19.0)', () => {
     expect(buildPdfNextActions([])).toEqual([]);
   });
 
-  it('未保存: kind ごとに read_url 1 件 + 汎用 read_pdf。comparison だけ split_columns: 2', () => {
+  it('SPEC-NTA-INSPECT-PDF-META-009 未保存: kind ごとに read_url 1 件 + 汎用 read_pdf。comparison だけ splitColumns: 2', () => {
     const actions = buildPdfNextActions([
       { title: '新旧対照表', url: 'https://x/c.pdf', kind: 'comparison' },
       { title: '別紙', url: 'https://x/a.pdf', kind: 'attachment' },
@@ -297,7 +297,7 @@ describe('buildPdfNextActions (v0.19.0)', () => {
       'pdf-reader-mcp:read_url',
       'read_pdf',
     ]);
-    expect(actions[0].example).toEqual({ url: 'https://x/c.pdf', split_columns: 2 });
+    expect(actions[0].example).toEqual({ url: 'https://x/c.pdf', splitColumns: 2 });
     expect(actions[0].reason).toContain('save: true');
     expect(actions[1].example).toEqual({ url: 'https://x/a.pdf' });
     expect(actions[2].example).toEqual({ url: 'https://x/q.pdf' });
@@ -305,7 +305,7 @@ describe('buildPdfNextActions (v0.19.0)', () => {
     expect(actions[4].example).toEqual({ url: 'https://x/c.pdf' });
   });
 
-  it('保存済み: tables → extract_tables、text → read_text、sample → summarize（file_path）', () => {
+  it('SPEC-NTA-INSPECT-PDF-META-012 SPEC-NTA-INSPECT-PDF-META-014 保存済み: tables → extract_tables、text → read_text、sample → summarize（filePath）', () => {
     const saved = new Map([
       ['https://x/c.pdf', '/files/c.pdf'],
       ['https://x/q.pdf', '/files/q.pdf'],
@@ -320,9 +320,9 @@ describe('buildPdfNextActions (v0.19.0)', () => {
       saved
     );
     expect(actions.map((a) => [a.action, a.example])).toEqual([
-      ['pdf-reader-mcp:extract_tables', { file_path: '/files/c.pdf' }],
-      ['pdf-reader-mcp:read_text', { file_path: '/files/q.pdf' }],
-      ['pdf-reader-mcp:summarize', { file_path: '/files/u.pdf' }],
+      ['pdf-reader-mcp:extract_tables', { filePath: '/files/c.pdf' }],
+      ['pdf-reader-mcp:read_text', { filePath: '/files/q.pdf' }],
+      ['pdf-reader-mcp:summarize', { filePath: '/files/u.pdf' }],
       ['read_pdf', { url: 'https://x/c.pdf', path: '/files/c.pdf' }],
     ]);
   });
@@ -343,7 +343,7 @@ describe('buildPdfNextActions (v0.19.0)', () => {
     const actions = buildPdfNextActions([
       { title: '新旧対応表（PDF/399KB）', url: 'https://x/c.pdf' },
     ]);
-    expect(actions[0].example).toEqual({ url: 'https://x/c.pdf', split_columns: 2 });
+    expect(actions[0].example).toEqual({ url: 'https://x/c.pdf', splitColumns: 2 });
   });
 
   it('同 kind 内では最初に出現した PDF が代表になり、出力は kind 優先度順', () => {

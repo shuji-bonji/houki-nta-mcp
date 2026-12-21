@@ -1333,7 +1333,7 @@ describe('nta_inspect_pdf_meta — Phase 4-2 (v0.7.1) / Phase 4 self-feedback (v
       'pdf-reader-mcp:read_url',
       'read_pdf',
     ]);
-    expect(r.next_actions?.[0].example).toEqual({ url: 'https://x/a.pdf', split_columns: 2 });
+    expect(r.next_actions?.[0].example).toEqual({ url: 'https://x/a.pdf', splitColumns: 2 });
     expect(r.next_actions?.[1].example).toEqual({ url: 'https://x/b.pdf' });
     expect(r.next_actions?.[2].example).toEqual({ url: 'https://x/a.pdf' });
     // example に mcp / tool は入れない（additionalProperties: false の tool にそのまま渡せる）
@@ -1369,7 +1369,7 @@ describe('nta_inspect_pdf_meta — Phase 4-2 (v0.7.1) / Phase 4 self-feedback (v
     expect(none.note).toContain('comparison, attachment');
   });
 
-  it('SPEC-NTA-INSPECT-PDF-META-010 SPEC-NTA-INSPECT-PDF-META-011 SPEC-NTA-INSPECT-PDF-META-012 SPEC-NTA-INSPECT-PDF-META-013 #36: save: true で PDF を保存し、saved[].path を extract_tables / read_text の file_path に使う', async () => {
+  it('SPEC-NTA-INSPECT-PDF-META-010 SPEC-NTA-INSPECT-PDF-META-011 SPEC-NTA-INSPECT-PDF-META-012 SPEC-NTA-INSPECT-PDF-META-013 #36: save: true で PDF を保存し、saved[].path を extract_tables / read_text の filePath に使う', async () => {
     const tmpFile = seedPdfDoc('sample-003', [
       { title: '新旧対照表', url: 'https://x/a.pdf', kind: 'comparison' },
       { title: '参考資料', url: 'https://x/r.pdf', kind: 'related' },
@@ -1402,14 +1402,16 @@ describe('nta_inspect_pdf_meta — Phase 4-2 (v0.7.1) / Phase 4 self-feedback (v
     expect(missing?.error).toBe('HTTP 404');
     expect(r.note).toContain('1 件の PDF を保存できませんでした');
 
-    // 保存済みは file_path、失敗分は URL のまま
+    // 保存済みは filePath（pdf-reader-mcp 0.39.0 以降の引数名）、失敗分は URL のまま
     expect(r.next_actions?.map((a) => a.action)).toEqual([
       'pdf-reader-mcp:extract_tables',
       'pdf-reader-mcp:read_text',
       'pdf-reader-mcp:read_url',
       'read_pdf',
     ]);
-    expect(r.next_actions?.[0].example).toEqual({ file_path: a?.path });
+    expect(r.next_actions?.[0].example).toEqual({ filePath: a?.path });
+    const related = r.saved?.find((s) => s.url === 'https://x/r.pdf');
+    expect(r.next_actions?.[1].example).toEqual({ filePath: related?.path });
     expect(r.next_actions?.[2].example).toEqual({ url: 'https://x/missing.pdf', pages: '1' });
     expect(r.next_actions?.[3].example).toEqual({ url: 'https://x/a.pdf', path: a?.path });
 
